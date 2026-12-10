@@ -1,17 +1,34 @@
-# Optional: serve the built frontend with nginx (for a self-hosted setup).
-# Build from the frontend/ folder:   docker build -t techshield-frontend .
-# On Vercel this file is not used.
+
+# Build the React frontend
 FROM node:20-alpine AS build
+
 WORKDIR /app
-COPY package*.json ./
+
+# Copy the root package required by the local dependency.
+COPY package.json ./
+
+# Copy frontend package files and lockfile.
+COPY frontend/package.json frontend/package-lock.json ./frontend/
+
+WORKDIR /app/frontend
+
+# Install frontend dependencies.
 RUN npm ci
-COPY . .
+
+# Copy frontend source.
+COPY frontend/ ./
+
 ARG VITE_API_BASE_URL
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+
 RUN npm run build
 
-FROM nginx:alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/dist /usr/share/nginx/html
-EXPOSE 80
+# Serve using an unprivileged NGINX image.
+FROM nginxinc/nginx-unprivileged:alpine
+
+COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/frontend/dist /usr/share/nginx/html
+
+EXPOSE 8080
+
 CMD ["nginx", "-g", "daemon off;"]

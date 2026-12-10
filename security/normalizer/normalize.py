@@ -51,7 +51,7 @@ def make_finding(tool, ftype, title, severity, description, file,
                  rule_id=None, cve=None, line=None):
     key = "|".join(str(x) for x in (tool, rule_id or cve or title, file, line))
     return {
-        "id": hashlib.sha1(key.encode("utf-8")).hexdigest()[:10],
+        "id": hashlib.sha256(key.encode("utf-8")).hexdigest()[:10],
         "tool": tool,
         "type": ftype,
         "title": title,

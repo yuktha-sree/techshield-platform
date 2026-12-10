@@ -25,7 +25,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-
+import urllib.parse
 
 def env(name):
     value = os.environ.get(name, "").strip()
@@ -34,31 +34,79 @@ def env(name):
     return value
 
 
+
 def request(method, path, body=None, attempts=3):
     base = env("BACKEND_URL").rstrip("/")
     scan_id = env("SCAN_ID")
     secret = env("SCAN_SECRET")
-    signature = hmac.new(secret.encode(), scan_id.encode(), hashlib.sha256).hexdigest()
+
+    # Scan IDs must be numeric; prevent URL path manipulation.
+    if not scan_id.isdigit():
+        sys.exit("Invalid SCAN_ID: expected a numeric scan ID")
+
+    # Only workflow-defined API paths are permitted.
+    allowed_paths = {"start", "source", "results", "deployment", "fail"}
+    if path not in allowed_paths:
+        sys.exit("Invalid backend API path")
+
+    # Validate the configured backend URL before making a request.
+    parsed = urllib.parse.urlsplit(base)
+
+    if (
+        parsed.scheme not in ("https", "http")
+        or not parsed.hostname
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
+        sys.exit("Invalid BACKEND_URL")
+
+    # HTTP is allowed only for local development and tests.
+    local_hosts = {"localhost", "127.0.0.1", "::1"}
+    if parsed.scheme == "http" and parsed.hostname not in local_hosts:
+        sys.exit("BACKEND_URL must use HTTPS outside localhost")
+
+    signature = hmac.new(
+        secret.encode(), scan_id.encode(), hashlib.sha256
+    ).hexdigest()
+
     url = "%s/scans/%s/%s" % (base, scan_id, path)
     data = json.dumps(body).encode() if body is not None else None
 
     last = None
     for attempt in range(1, attempts + 1):
-        req = urllib.request.Request(url, data=data, method=method, headers={
-            "Content-Type": "application/json", "x-scan-auth": signature, "User-Agent": "devsecops-scan-workflow",
-        })
+        req = urllib.request.Request(
+            url,
+            data=data,
+            method=method,
+            headers={
+                "Content-Type": "application/json",
+                "x-scan-auth": signature,
+                "User-Agent": "devsecops-scan-workflow",
+            },
+        )
+
         try:
             with urllib.request.urlopen(req, timeout=60) as res:
                 return json.loads(res.read().decode() or "{}")
+
         except urllib.error.HTTPError as err:
             detail = err.read().decode(errors="replace")[:500]
-            if err.code < 500:  # client errors will not get better by retrying
-                sys.exit("Backend answered %d for %s: %s" % (err.code, path, detail))
+            if err.code < 500:
+                sys.exit(
+                    "Backend answered %d for %s: %s"
+                    % (err.code, path, detail)
+                )
             last = "HTTP %d %s" % (err.code, detail)
+
         except (urllib.error.URLError, TimeoutError) as err:
             last = str(err)
+
         time.sleep(3 * attempt)
+
     sys.exit("Backend unreachable for %s: %s" % (path, last))
+
 
 
 def set_output(name, value):
