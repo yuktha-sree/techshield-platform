@@ -44,9 +44,10 @@ async function main() {
     process.exit(1);
   }
 
-  const command = process.env.TECHSHIELD_DEV_CMD || 'npm run dev';
+   const npmCommand = isWin ? (process.env.ComSpec || 'cmd.exe') : 'npm';
+  const npmArgs = isWin ? ['/d', '/s', '/c', 'npm run dev'] : ['run', 'dev'];
   const children = services.map((s) => {
-    const child = spawn(command, { cwd: s.dir, shell: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(npmCommand, npmArgs, { cwd: s.dir, stdio: ['ignore', 'pipe', 'pipe'] });
     const tag = `${s.color}[${s.name}]\x1b[0m `;
     const pipe = (stream, out) => {
       let buffer = '';
