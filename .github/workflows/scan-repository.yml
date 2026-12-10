@@ -1,4 +1,4 @@
-
+﻿
 name: Scan Repository
 
 on:
@@ -24,15 +24,14 @@ jobs:
     timeout-minutes: 45
 
     steps:
+      - name: Checkout scanner tools
+        uses: actions/checkout@v4
       - name: Check inputs
         run: |
           set -euo pipefail
           [[ "$SCAN_ID" =~ ^[0-9]+$ ]] || { echo "scan_id must be a number"; exit 1; }
           [ -n "$BACKEND_URL" ] || { echo "Set the BACKEND_URL repository variable"; exit 1; }
           [ -n "$SCAN_SECRET" ] || { echo "Set the SCAN_SECRET repository secret"; exit 1; }
-
-      - name: Checkout scanner tools
-        uses: actions/checkout@v4
 
       - name: Mark scan as running
         run: |
