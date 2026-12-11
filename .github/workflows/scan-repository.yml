@@ -214,6 +214,8 @@ jobs:
 
       - name: Report a failed workflow to the platform
         if: failure()
+        env:
+          SCAN_SECRET: ${{ secrets.SCAN_SECRET }}
         run: |
           python3 security/ci/platform_client.py fail \
             --message "The scan workflow failed. Open the GitHub Actions run for details."
