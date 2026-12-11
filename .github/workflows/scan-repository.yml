@@ -183,6 +183,7 @@ jobs:
           TARGET: ${{ steps.clone.outputs.target }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_SCOPE: ${{ vars.VERCEL_SCOPE }}
+          SCAN_SECRET: ${{ secrets.SCAN_SECRET }}
         run: |
           set +e
 
