@@ -21,7 +21,7 @@ async function createDatabaseIfMissing() {
   });
   await admin.connect();
   try {
-    await admin.query(`CREATE DATABASE ${name}`);
+   await admin.query(`CREATE DATABASE "${name}"`);
     console.log(`Created database "${name}".`);
   } finally {
     await admin.end();

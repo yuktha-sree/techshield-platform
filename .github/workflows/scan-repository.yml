@@ -1,5 +1,4 @@
-﻿
-name: Scan Repository
+﻿name: Scan Repository
 
 on:
   workflow_dispatch:
@@ -164,10 +163,12 @@ jobs:
         with:
           name: security-report-${{ inputs.scan_id }}
           path: |
+            reports/semgrep.json
             reports/normalized.json
             reports/gate-result.json
           if-no-files-found: ignore
           retention-days: 14
+
 
       - name: Deploy to Vercel (only when the gate passed)
         if: steps.report.outputs.final_status == 'PASS' && steps.report.outputs.deploy == 'true'

@@ -16,8 +16,12 @@ const os = require('os');
 const { spawnSync, spawn } = require('child_process');
 
 const PORT = Number(process.env.PORT || 5055);
-const BASE = `http://localhost:${PORT}/api`;
+const BASE = `http://127.0.0.1:${PORT}/api`;
 const SEC = path.join(__dirname, '..', '..', 'security');
+const SAMPLE_REPORTS = Object.freeze({
+  vulnerable: path.join(SEC, 'samples', 'vulnerable'),
+  clean: path.join(SEC, 'samples', 'clean'),
+});
 const dispatches = [];
 let failures = 0;
 
@@ -66,6 +70,10 @@ const py = (...args) => spawnSync('python3', args, { encoding: 'utf8' });
 // Plays the part of .github/workflows/scan-repository.yml, using the REAL
 // security/ci/platform_client.py and the real Python normalizer / gate.
 async function runWorkflow(scanId, sampleDir) {
+    const reportsPath = SAMPLE_REPORTS[sampleDir];
+  if (!reportsPath) {
+    throw new Error('Unsupported E2E sample directory');
+  }
   const h = { 'x-scan-auth': sign(scanId) };
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-'));
   const out = path.join(tmp, 'github_output');
@@ -77,7 +85,7 @@ async function runWorkflow(scanId, sampleDir) {
   const src = client('source', '--out', `${tmp}/source.json`);
   const source = { status: src.status === 0 ? 200 : 500, data: src.status === 0 ? JSON.parse(fs.readFileSync(`${tmp}/source.json`, 'utf8')) : {}, stdout: src.stdout };
   fs.writeFileSync(path.join(tmp, 'gate-config.json'), JSON.stringify(source.data.gateConfig));
-  py(path.join(SEC, 'normalizer/normalize.py'), '--reports', path.join(SEC, 'samples', sampleDir), '--output', `${tmp}/normalized.json`);
+  py(path.join(SEC, 'normalizer/normalize.py'), '--reports', reportsPath, '--output', `${tmp}/normalized.json`);
   py(path.join(SEC, 'security-gate/gate.py'), '--input', `${tmp}/normalized.json`, '--output', `${tmp}/gate-result.json`, '--config', `${tmp}/gate-config.json`);
   py(path.join(SEC, 'normalizer/to_backend_payload.py'), '--input', `${tmp}/normalized.json`, '--gate', `${tmp}/gate-result.json`, '--commit', 'abc1234', '--output', `${tmp}/payload.json`);
   const gate = JSON.parse(fs.readFileSync(`${tmp}/gate-result.json`, 'utf8'));
@@ -93,8 +101,21 @@ async function runWorkflow(scanId, sampleDir) {
 }
 
 (async () => {
-  await new Promise((r) => fakeGithub.listen(5099, r));
-  const server = spawn('node', ['server.js'], { cwd: path.join(__dirname, '..'), env: process.env, stdio: 'ignore' });
+  await new Promise((resolve, reject) => {
+  fakeGithub.once('error', reject);
+  fakeGithub.listen(5099, '127.0.0.1', resolve);
+});
+ const testEnv = {
+  ...process.env,
+  GITHUB_API_URL: 'http://127.0.0.1:5099',
+  GITHUB_WEB_URL: 'http://127.0.0.1:5099',
+};
+
+const server = spawn('node', ['server.js'], {
+  cwd: path.join(__dirname, '..'),
+  env: testEnv,
+  stdio: 'ignore',
+});
   for (let i = 0; i < 30; i += 1) { try { await fetch(`${BASE}/health`); break; } catch { await new Promise((r) => setTimeout(r, 200)); } }
 
   try {
